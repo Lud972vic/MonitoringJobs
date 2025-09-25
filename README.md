@@ -2,7 +2,7 @@
 
 ## Présentation du projet
 
-MonitoringJobs est un projet développé en Live Coding qui permet de lancer et surveiller des traitements à distance sur un serveur, comme des jobs TOS Talend. Cette application web basée sur Symfony offre une interface centralisée pour gérer l'exécution de tâches automatisées, suivre leur progression et analyser leurs résultats.
+MonitoringJobs est un projet développé en Vibe coding qui permet de lancer et surveiller des traitements à distance sur un serveur, comme des jobs TOS Talend. Cette application web basée sur Symfony offre une interface centralisée pour gérer l'exécution de tâches automatisées, suivre leur progression et analyser leurs résultats.
 
 *Capture d'écran du tableau de bord principal*
 ![Aperçu du tableau de bord](docs/images/dashboard1.png)
