@@ -1,0 +1,392 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ job.name }} - Monitoring Jobs{% endblock %}
+
+{% block page_title %}{{ job.name }}{% endblock %}
+
+{% block content %}
+    <!-- Informations du job -->
+    <div class="row mb-4">
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-info-circle me-2"></i>
+                        Informations du Job
+                    </h5>
+                    <span class="status-badge status-{{ job.currentStatus|lower }}">
+                        {{ status_map[job.currentStatus|lower] | default(job.currentStatus|title) }}
+                    </span>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <p><strong>Nom :</strong> {{ job.name }}</p>
+                            <p><strong>Commande :</strong> <code>{{ job.command }}</code></p>
+                            {% if job.description %}
+                                <p><strong>Description :</strong> {{ job.description }}</p>
+                            {% endif %}
+                        </div>
+                        <div class="col-md-6">
+                            {% if job.outputDirectory %}
+                                <p><strong>Répertoire de sortie :</strong> <code>{{ job.outputDirectory }}</code></p>
+                            {% endif %}
+                            {% if job.maxExecutionTime %}
+                                <p><strong>Temps d'exécution max :</strong> {{ job.maxExecutionTime }} secondes</p>
+                            {% endif %}
+                            <p><strong>Créé le :</strong> {{ job.createdAt|date('d/m/Y H:i') }}</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-bolt me-2"></i>
+                        Actions
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <button class="btn btn-success btn-action w-100 mb-2" onclick="executeJob({{ job.id }})">
+                        <i class="fas fa-play me-1"></i>
+                        <span class="btn-text">Lancer le Job</span>
+                        <span class="loading-spinner spinner-border spinner-border-sm" role="status"></span>
+                    </button>
+                    
+                    {% if job.latestLog and job.latestLog.isRunning %}
+                        <button class="btn btn-warning btn-action w-100 mb-2" onclick="cancelJob({{ job.id }}, {{ job.latestLog.id }})">
+                            <i class="fas fa-stop me-1"></i>
+                            <span class="btn-text">Arrêter le Job</span>
+                            <span class="loading-spinner spinner-border spinner-border-sm" role="status"></span>
+                        </button>
+                    {% endif %}
+                    
+                    <button class="btn btn-info btn-action w-100 mb-2" onclick="refreshJobDetail()">
+                        <i class="fas fa-sync-alt me-1"></i>
+                        <span class="btn-text">Actualiser</span>
+                        <span class="loading-spinner spinner-border spinner-border-sm" role="status"></span>
+                    </button>
+                    
+                    <a href="{{ path('job_monitoring_dashboard') }}" class="btn btn-outline-secondary w-100">
+                        <i class="fas fa-arrow-left me-1"></i>
+                        Retour au Dashboard
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <ul class="nav nav-tabs card-header-tabs" id="jobDetailTabs" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active" id="logs-tab" data-bs-toggle="tab" data-bs-target="#logs" type="button" role="tab">
+                                <i class="fas fa-list me-1"></i>
+                                Historique des Exécutions
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="files-tab" data-bs-toggle="tab" data-bs-target="#files" type="button" role="tab">
+                                <i class="fas fa-file me-1"></i>
+                                Fichiers de Résultats
+                            </button>
+                        </li>
+                        {% if job.latestLog and job.latestLog.isRunning %}
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="live-tab" data-bs-toggle="tab" data-bs-target="#live" type="button" role="tab">
+                                <i class="fas fa-eye me-1"></i>
+                                Suivi en Temps Réel
+                            </button>
+                        </li>
+                        {% endif %}
+                    </ul>
+                </div>
+                <div class="card-body">
+                    <div class="tab-content" id="jobDetailTabsContent">
+                        <!-- Onglet Historique -->
+                        <div class="tab-pane fade show active" id="logs" role="tabpanel">
+                            {% if logs is empty %}
+                                <div class="text-center py-5">
+                                    <i class="fas fa-history fa-3x text-muted mb-3"></i>
+                                    <h5 class="text-muted">Aucune exécution</h5>
+                                    <p class="text-muted">Ce job n'a pas encore été exécuté.</p>
+                                </div>
+                            {% else %}
+                                <div class="table-responsive">
+                                    <table class="table table-hover">
+                                        <thead>
+                                            <tr>
+                                                <th>Statut</th>
+                                                <th>Démarré</th>
+                                                <th>Terminé</th>
+                                                <th>Durée</th>
+                                                <th>Code de Sortie</th>
+                                                <th>Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="logs-table-body">
+                                            {% for log in logs|slice(0, 20) %}
+                                                <tr data-log-id="{{ log.id }}">
+                                                    <td>
+                                                        <span class="status-badge status-{{ log.status|lower }} text-white">
+                                                            {{ log.status|title }}
+                                                        </span>
+                                                    </td>
+                                                    <td>{{ log.startedAt|date('d/m/Y H:i:s') }}</td>
+                                                    <td>
+                                                        {% if log.finishedAt %}
+                                                            {{ log.finishedAt|date('d/m/Y H:i:s') }}
+                                                        {% else %}
+                                                            <span class="text-muted">En cours...</span>
+                                                        {% endif %}
+                                                    </td>
+                                                    <td>
+                                                        {% if log.finishedAt %}
+                                                            {{ ((log.finishedAt.timestamp - log.startedAt.timestamp) / 60)|round(1) }} min
+                                                        {% else %}
+                                                            <span class="text-muted">-</span>
+                                                        {% endif %}
+                                                    </td>
+                                                    <td>
+                                                        {% if log.exitCode is not null %}
+                                                            <span class="badge bg-{{ log.exitCode == 0 ? 'success' : 'danger' }}">
+                                                                {{ log.exitCode }}
+                                                            </span>
+                                                        {% else %}
+                                                            <span class="text-muted">-</span>
+                                                        {% endif %}
+                                                    </td>
+                                                    <td>
+                                                        <button class="btn btn-sm btn-outline-info" onclick="showLogOutput({{ log.id }})">
+                                                            <i class="fas fa-eye"></i>
+                                                        </button>
+                                                        {% if log.isRunning %}
+                                                            <button class="btn btn-sm btn-outline-warning" onclick="cancelJob({{ job.id }}, {{ log.id }})">
+                                                                <i class="fas fa-stop"></i>
+                                                            </button>
+                                                        {% endif %}
+                                                    </td>
+                                                </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Onglet Fichiers -->
+                        <div class="tab-pane fade" id="files" role="tabpanel">
+                            {% if job.resultFiles is empty %}
+                                <div class="text-center py-5">
+                                    <i class="fas fa-file fa-3x text-muted mb-3"></i>
+                                    <h5 class="text-muted">Aucun fichier</h5>
+                                    <p class="text-muted">Aucun fichier de résultat n'a été généré.</p>
+                                </div>
+                            {% else %}
+                                <div class="row" id="files-container">
+                                    {% for file in job.resultFiles %}
+                                        <div class="col-md-6 col-lg-4 mb-3">
+                                            <div class="card file-card">
+                                                <div class="card-body">
+                                                    <h6 class="card-title">
+                                                        <i class="fas fa-file me-1"></i>
+                                                        {{ file.filename }}
+                                                    </h6>
+                                                    <p class="card-text small text-muted">
+                                                        Créé le {{ file.createdAt|date('d/m/Y H:i') }}
+                                                    </p>
+                                                    {% if file.exists %}
+                                                        <p class="card-text small">
+                                                            Taille : {{ file.fileSizeFormatted }}
+                                                        </p>
+                                                        <a href="{{ file.downloadUrl }}" class="btn btn-sm btn-primary" target="_blank">
+                                                            <i class="fas fa-download me-1"></i>
+                                                            Télécharger
+                                                        </a>
+                                                    {% else %}
+                                                        <p class="card-text small text-danger">
+                                                            <i class="fas fa-exclamation-triangle me-1"></i>
+                                                            Fichier introuvable
+                                                        </p>
+                                                    {% endif %}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Onglet Suivi en Temps Réel -->
+                        {% if job.latestLog and job.latestLog.isRunning %}
+                        <div class="tab-pane fade" id="live" role="tabpanel">
+                            <div class="card">
+                                <div class="card-header d-flex justify-content-between align-items-center">
+                                    <h6 class="mb-0">Sortie en Temps Réel</h6>
+                                    <div class="form-check form-switch">
+                                        <input class="form-check-input" type="checkbox" id="autoScroll" checked>
+                                        <label class="form-check-label" for="autoScroll">
+                                            Auto-scroll
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="card-body p-0">
+                                    <pre id="live-output" class="bg-dark text-light p-3 m-0" style="height: 400px; overflow-y: auto;">
+Chargement de la sortie en temps réel...
+                                    </pre>
+                                </div>
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal pour afficher la sortie d'un log -->
+    <div class="modal fade" id="logOutputModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Sortie du Job</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <pre id="log-output-content" class="bg-dark text-light p-3" style="max-height: 400px; overflow-y: auto;"></pre>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block javascripts %}
+<script>
+    console.log('=== SCRIPT CHARGÉ ===');
+    let liveOutputInterval;
+    
+    function executeJob(jobId) {
+        const button = event.target.closest('button');
+        button.classList.add('loading');
+        
+        fetch(`/monitoring/api/job/${jobId}/execute`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                JobMonitor.showToast(data.message, 'success');
+                setTimeout(refreshJobDetail, 1000);
+            } else {
+                JobMonitor.showToast(data.message, 'error');
+            }
+        })
+        .catch(error => {
+            JobMonitor.showToast('Erreur lors du lancement du job', 'error');
+            console.error('Error:', error);
+        })
+        .finally(() => {
+            button.classList.remove('loading');
+        });
+    }
+    
+    function cancelJob(jobId, logId) {
+        const button = event.target.closest('button');
+        button.classList.add('loading');
+        
+        fetch(`/monitoring/api/job/${jobId}/cancel/${logId}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                JobMonitor.showToast(data.message, 'success');
+                setTimeout(refreshJobDetail, 1000);
+            } else {
+                JobMonitor.showToast(data.message, 'error');
+            }
+        })
+        .catch(error => {
+            JobMonitor.showToast('Erreur lors de l\'annulation du job', 'error');
+            console.error('Error:', error);
+        })
+        .finally(() => {
+            button.classList.remove('loading');
+        });
+    }
+    
+    function refreshJobDetail() {
+        location.reload();
+    }
+    
+    function showLogOutput(logId) {
+        fetch(`/monitoring/api/log/${logId}/output`)
+        .then(response => response.json())
+        .then(data => {
+            document.getElementById('log-output-content').textContent = data.output || 'Aucune sortie disponible';
+            new bootstrap.Modal(document.getElementById('logOutputModal')).show();
+        })
+        .catch(error => {
+            JobMonitor.showToast('Erreur lors du chargement de la sortie', 'error');
+            console.error('Error:', error);
+        });
+    }
+    
+    function startLiveOutput() {
+        const jobId = {{ job.id }};
+        {% if job.latestLog and job.latestLog.isRunning %}
+        const logId = {{ job.latestLog.id }};
+        
+        liveOutputInterval = setInterval(() => {
+            fetch(`/monitoring/api/log/${logId}/output`)
+            .then(response => response.json())
+            .then(data => {
+                const outputElement = document.getElementById('live-output');
+                if (outputElement) {
+                    outputElement.textContent = data.output || 'Aucune sortie disponible';
+                    
+                    // Auto-scroll si activé
+                    if (document.getElementById('autoScroll').checked) {
+                        outputElement.scrollTop = outputElement.scrollHeight;
+                    }
+                }
+            })
+            .catch(error => {
+                console.error('Error loading live output:', error);
+            });
+        }, 2000);
+        {% endif %}
+    }
+    
+    function stopLiveOutput() {
+        if (liveOutputInterval) {
+            clearInterval(liveOutputInterval);
+        }
+    }
+    
+    // Initialisation
+    document.addEventListener('DOMContentLoaded', function() {
+        {% if job.currentStatus == 'running' %}
+            startLiveOutput();
+        {% endif %}
+    });
+    
+    // Nettoyer les intervalles lors de la fermeture de la page
+    window.addEventListener('beforeunload', function() {
+        stopLiveOutput();
+    });
+</script>
+{% endblock %}

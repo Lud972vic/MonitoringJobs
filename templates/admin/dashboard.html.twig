@@ -1,0 +1,168 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% block content_title %}
+    <i class="fas fa-tachometer-alt"></i> Dashboard Administration
+{% endblock %}
+
+{% block main %}
+    <div class="row align-items-stretch">
+        <div class="col-md-3">
+            <div class="card stats-card border-primary mb-4 h-100">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <h4 class="card-title">Jobs Totaux</h4>
+                            <h2 id="total-jobs">{{ total_jobs }}</h2>
+                        </div>
+                        <div class="align-self-center">
+                            <i class="fas fa-cogs fa-2x"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-3">
+            <div class="card stats-card border-success mb-4 h-100">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <h4 class="card-title">Jobs Actifs</h4>
+                            <h2 id="active-jobs">{{ active_jobs }}</h2>
+                        </div>
+                        <div class="align-self-center">
+                            <i class="fas fa-play fa-2x"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-3">
+            <div class="card stats-card border-info h-100" style="margin-bottom: 5px;">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <h4 class="card-title">Logs Totaux</h4>
+                            <h2 id="total-logs">{{ total_logs }}</h2>
+                        </div>
+                        <div class="align-self-center">
+                            <i class="fas fa-list fa-2x"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-3">
+            <div class="card stats-card border-warning mb-4 h-100 admin-card-margin">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <h4 class="card-title">Fichiers Résultats</h4>
+                            <h2 id="total-files">{{ total_files }}</h2>
+                        </div>
+                        <div class="align-self-center">
+                            <i class="fas fa-file fa-2x"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title">
+                        <i class="fas fa-clock"></i> Jobs Récents
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div id="recent-jobs">
+                        <p class="text-muted">Chargement...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mt-4">
+        <div class="col-md-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title">
+                        <i class="fas fa-tools"></i> Actions Rapides
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-3">
+                            <a href="{{ ea_url().setController('App\\Controller\\Admin\\JobCrudController').setAction('new') }}" class="btn btn-primary btn-block">
+                                <i class="fas fa-plus"></i> Nouveau Job
+                            </a>
+                        </div>
+                        <div class="col-md-3">
+                            <a href="{{ ea_url().setController('App\\Controller\\Admin\\JobCrudController').setAction('index') }}" class="btn btn-info btn-block">
+                                <i class="fas fa-list"></i> Voir tous les Jobs
+                            </a>
+                        </div>
+                        <div class="col-md-3">
+                            <a href="{{ ea_url().setController('App\\Controller\\Admin\\JobLogCrudController').setAction('index') }}" class="btn btn-warning btn-block">
+                                <i class="fas fa-history"></i> Historique des Logs
+                            </a>
+                        </div>
+                        <div class="col-md-3">
+                            <a href="{{ path('job_monitoring_dashboard') }}" class="btn btn-success btn-block" target="_blank">
+                                <i class="fas fa-external-link-alt"></i> Interface Monitoring
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block body_javascript %}
+    {{ parent() }}
+    <script>
+        // Fonction pour charger les jobs récents
+        async function loadRecentJobs() {
+            try {
+                const jobsResponse = await fetch('/monitoring/api/jobs');
+                const jobs = await jobsResponse.json();
+                
+                const recentJobsContainer = document.getElementById('recent-jobs');
+                if (jobs.length > 0) {
+                    recentJobsContainer.innerHTML = jobs.slice(0, 5).map(job => `
+                        <div class="d-flex justify-content-between align-items-center border-bottom py-2">
+                            <div>
+                                <strong>${job.name}</strong>
+                                <br>
+                                <small class="text-muted">${job.description || 'Aucune description'}</small>
+                            </div>
+                            <div>
+                                <span class="badge badge-${job.status === 'completed' ? 'success' : job.status === 'running' ? 'primary' : 'secondary'}">
+                                    ${job.status || 'Non exécuté'}
+                                </span>
+                            </div>
+                        </div>
+                    `).join('');
+                } else {
+                    recentJobsContainer.innerHTML = '<p class="text-muted">Aucun job trouvé</p>';
+                }
+                
+            } catch (error) {
+                console.error('Erreur lors du chargement des jobs récents:', error);
+            }
+        }
+        
+        // Charger les jobs récents au chargement de la page
+        document.addEventListener('DOMContentLoaded', loadRecentJobs);
+        
+        // Actualiser les jobs récents toutes les 30 secondes
+        setInterval(loadRecentJobs, 30000);
+    </script>
+{% endblock %}

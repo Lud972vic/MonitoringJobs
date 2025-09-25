@@ -1,0 +1,342 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Dashboard - Monitoring Jobs{% endblock %}
+
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+    <!-- Statistiques rapides -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="card stats-card">
+                <div class="card-body text-center">
+                    <i class="fas fa-tasks fa-2x mb-2"></i>
+                    <h3 id="dashboard-total-jobs">{{ jobs|length }}</h3>
+                    <p class="mb-0">Jobs Actifs</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card stats-card">
+                <div class="card-body text-center">
+                    <i class="fas fa-play fa-2x mb-2"></i>
+                    <h3 id="dashboard-running-jobs">0</h3>
+                    <p class="mb-0">En Cours</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card stats-card h-100 border-success">
+                <div class="card-body text-center">
+                    <i class="fas fa-check fa-2x mb-2"></i>
+                    <h3 id="dashboard-completed-today">0</h3>
+                    <p class="mb-0">Terminés Aujourd'hui</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card stats-card">
+                <div class="card-body text-center">
+                    <i class="fas fa-times fa-2x mb-2"></i>
+                    <h3 id="dashboard-failed-today">0</h3>
+                    <p class="mb-0">Échecs Aujourd'hui</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Actions rapides -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-bolt me-2"></i>
+                        Actions Rapides
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <button class="btn btn-primary btn-action me-2" onclick="refreshAllJobs()">
+                        <i class="fas fa-sync-alt me-1"></i>
+                        <span class="btn-text">Actualiser</span>
+                        <span class="loading-spinner spinner-border spinner-border-sm" role="status"></span>
+                    </button>
+                    <button class="btn btn-success btn-action me-2" onclick="executeAllJobs()">
+                        <i class="fas fa-play me-1"></i>
+                        <span class="btn-text">Lancer Tous les Jobs</span>
+                        <span class="loading-spinner spinner-border spinner-border-sm" role="status"></span>
+                    </button>
+                    <a href="{{ path('admin') }}" class="btn btn-outline-secondary btn-action">
+                        <i class="fas fa-cog me-1"></i>
+                        Administration
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Liste des jobs -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-list me-2"></i>
+                        Jobs Disponibles
+                    </h5>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="autoRefresh" checked>
+                        <label class="form-check-label" for="autoRefresh">
+                            Auto-actualisation
+                        </label>
+                    </div>
+                </div>
+                <div class="card-body">
+                    {% if jobs is empty %}
+                        <div class="text-center py-5">
+                            <i class="fas fa-inbox fa-3x text-muted mb-3"></i>
+                            <h5 class="text-muted">Aucun job configuré</h5>
+                            <p class="text-muted">Utilisez l'interface d'administration pour créer des jobs.</p>
+                            <a href="{{ path('admin') }}" class="btn btn-primary">
+                                <i class="fas fa-plus me-1"></i>
+                                Créer un Job
+                            </a>
+                        </div>
+                    {% else %}
+                        <div id="jobs-container" class="row">
+                            {% for job in jobs %}
+                                <div class="col-md-6 col-lg-4 mb-3">
+                                    <div class="card job-card border h-100" data-job-id="{{ job.id }}" onclick="showJobDetail({{ job.id }})">
+                                        <div class="card-body">
+                                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                                <h6 class="card-title mb-0">{{ job.name }}</h6>
+                                                <span class="status-badge status-{{ job.currentStatus|lower }}">
+                                                    {{ status_map[job.currentStatus|lower] | default(job.currentStatus|title) }}
+                                                </span>
+                                            </div>
+                                            
+                                            {% if job.description %}
+                                                <p class="card-text text-muted small">{{ job.description|slice(0, 100) }}{% if job.description|length > 100 %}...{% endif %}</p>
+                                            {% endif %}
+                                            
+                                            <div class="row text-center small text-muted">
+                                                <div class="col-4">
+                                                    <i class="fas fa-clock"></i><br>
+                                                    <span id="last-run-{{ job.id }}">
+                                                        {% if job.latestLog %}
+                                                            {{ job.latestLog.startedAt|date('d/m H:i') }}
+                                                        {% else %}
+                                                            Jamais
+                                                        {% endif %}
+                                                    </span>
+                                                </div>
+                                                <div class="col-4">
+                                                    <i class="fas fa-file"></i><br>
+                                                    <span>{{ job.resultFiles|length }}</span>
+                                                </div>
+                                                <div class="col-4">
+                                                    <i class="fas fa-history"></i><br>
+                                                    <span>{{ job.jobLogs|length }}</span>
+                                                </div>
+                                            </div>
+                                            
+                                            <div class="mt-3">
+                                                <button class="btn btn-sm btn-success me-1" onclick="event.stopPropagation(); executeJob({{ job.id }})">
+                                                    <i class="fas fa-play"></i>
+                                                </button>
+                                                {% if job.latestLog and job.latestLog.isRunning %}
+                                                    <button class="btn btn-sm btn-warning me-1" onclick="event.stopPropagation(); cancelJob({{ job.id }}, {{ job.latestLog.id }})">
+                                                        <i class="fas fa-stop"></i>
+                                                    </button>
+                                                {% endif %}
+                                                <button class="btn btn-sm btn-info me-1" onclick="event.stopPropagation(); showJobDetail({{ job.id }})">
+                                                    <i class="fas fa-eye"></i>
+                                                </button>
+                                                <button class="btn btn-sm btn-outline-secondary" onclick="event.stopPropagation(); refreshJobStatus({{ job.id }})">
+                                                    <i class="fas fa-sync-alt"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block javascripts %}
+<script>
+    let autoRefreshInterval;
+    
+    // Fonctions de gestion des jobs
+    function executeJob(jobId) {
+        const button = event.target.closest('button');
+        button.classList.add('loading');
+        
+        fetch(`/monitoring/api/job/${jobId}/execute`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                JobMonitor.showToast(data.message, 'success');
+                refreshJobStatus(jobId);
+            } else {
+                JobMonitor.showToast(data.message, 'error');
+            }
+        })
+        .catch(error => {
+            JobMonitor.showToast('Erreur lors du lancement du job', 'error');
+            console.error('Error:', error);
+        })
+        .finally(() => {
+            button.classList.remove('loading');
+        });
+    }
+    
+    function cancelJob(jobId, logId) {
+        const button = event.target.closest('button');
+        button.classList.add('loading');
+        
+        fetch(`/monitoring/api/job/${jobId}/cancel/${logId}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                JobMonitor.showToast(data.message, 'success');
+                refreshJobStatus(jobId);
+            } else {
+                JobMonitor.showToast(data.message, 'error');
+            }
+        })
+        .catch(error => {
+            JobMonitor.showToast('Erreur lors de l\'annulation du job', 'error');
+            console.error('Error:', error);
+        })
+        .finally(() => {
+            button.classList.remove('loading');
+        });
+    }
+    
+    function refreshJobStatus(jobId) {
+        fetch(`/monitoring/api/job/${jobId}/status`)
+        .then(response => response.json())
+        .then(data => {
+            // Mettre à jour le statut du job dans l'interface
+            const jobCard = document.querySelector(`[data-job-id="${jobId}"]`);
+            if (jobCard) {
+                const statusBadge = jobCard.querySelector('.status-badge');
+                statusBadge.className = `status-badge status-${data.status.toLowerCase()}`;
+                const statusMap = {
+                    'pending': 'En attente',
+                    'running': 'En cours',
+                    'completed': 'Terminé',
+                    'failed': 'Échec',
+                    'cancelled': 'Annulé'
+                };
+                statusBadge.textContent = statusMap[data.status.toLowerCase()] || data.status.charAt(0).toUpperCase() + data.status.slice(1);
+            }
+        })
+        .catch(error => {
+            console.error('Error refreshing job status:', error);
+        });
+    }
+    
+    function showJobDetail(jobId) {
+        window.location.href = `/monitoring/job/${jobId}`;
+    }
+    
+    function refreshAllJobs() {
+        const button = event.target.closest('button');
+        button.classList.add('loading');
+        
+        // Actualiser les statistiques
+        // JobMonitor.loadStats(); // This function is not defined in this file
+        
+        // Actualiser le statut de tous les jobs
+        const jobCards = document.querySelectorAll('[data-job-id]');
+        const promises = Array.from(jobCards).map(card => {
+            const jobId = card.dataset.jobId;
+            return refreshJobStatus(jobId);
+        });
+        
+        Promise.all(promises)
+        .then(() => {
+            JobMonitor.showToast('Statuts actualisés', 'success');
+        })
+        .catch(error => {
+            JobMonitor.showToast('Erreur lors de l\'actualisation', 'error');
+            console.error('Error:', error);
+        })
+        .finally(() => {
+            button.classList.remove('loading');
+        });
+    }
+    
+    function executeAllJobs() {
+        const button = event.target.closest('button');
+        button.classList.add('loading');
+        
+        const jobCards = document.querySelectorAll('[data-job-id]');
+        const promises = Array.from(jobCards).map(card => {
+            const jobId = card.dataset.jobId;
+            return fetch(`/monitoring/api/job/${jobId}/execute`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                }
+            });
+        });
+        
+        Promise.all(promises)
+        .then(responses => {
+            const successCount = responses.filter(r => r.ok).length;
+            JobMonitor.showToast(`${successCount} jobs lancés`, 'success');
+            setTimeout(refreshAllJobs, 1000);
+        })
+        .catch(error => {
+            JobMonitor.showToast('Erreur lors du lancement des jobs', 'error');
+            console.error('Error:', error);
+        })
+        .finally(() => {
+            button.classList.remove('loading');
+        });
+    }
+    
+    // Auto-actualisation
+    function toggleAutoRefresh() {
+        const checkbox = document.getElementById('autoRefresh');
+        
+        if (checkbox.checked) {
+            autoRefreshInterval = setInterval(() => {
+                const button = document.querySelector('.btn-action'); // a bit hacky
+                if(button) {
+                    refreshAllJobs();
+                }
+            }, 10000); // Actualiser toutes les 10 secondes
+        } else {
+            if (autoRefreshInterval) {
+                clearInterval(autoRefreshInterval);
+            }
+        }
+    }
+    
+    // Initialisation
+    document.addEventListener('DOMContentLoaded', function() {
+        // Configurer l'auto-actualisation
+        document.getElementById('autoRefresh').addEventListener('change', toggleAutoRefresh);
+        toggleAutoRefresh(); // Démarrer l'auto-actualisation
+    });
+</script>
+{% endblock %}
